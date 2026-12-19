@@ -72,7 +72,9 @@ button:focus-visible { outline: 4px solid var(--accent-deep); outline-offset: 4p
 .hold.holding { transform: scale(.94); }
 
 /* ---------- shelf ---------- */
-.shelf { overflow-y: auto; touch-action: pan-y; }
+.shelf { gap: 0; padding-top: max(8px, env(safe-area-inset-top)); }
+.shelf-top { flex: 0 0 auto; display: flex; justify-content: flex-end; min-height: 84px; }
+.shelf-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; }
 .shelf-grid {
   display: grid; gap: clamp(20px, 3vmin, 44px); padding: 10px 10px 140px;
   grid-template-columns: repeat(auto-fill, minmax(clamp(180px, 22vw, 300px), 1fr)); align-content: start;
@@ -90,7 +92,7 @@ button:focus-visible { outline: 4px solid var(--accent-deep); outline-offset: 4p
   background: conic-gradient(var(--accent) calc(var(--p) * 360deg), rgba(255,253,248,.85) 0); box-shadow: 0 0 0 10px rgba(255,253,248,.85); }
 .bk.busy .bk-cloud { display: none; }
 .shelf-empty { grid-column: 1 / -1; display: grid; place-items: center; min-height: 60vh; font-size: 200px; opacity: .5; }
-.gear { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: 18px; width: 76px; height: 76px; opacity: .55; }
+.gear { width: 76px; height: 76px; opacity: .55; background: transparent; box-shadow: none; }
 .gear .emo { font-size: 38px; }
 
 /* ---------- reader ---------- */
@@ -848,8 +850,14 @@ function holdBtn(icon, label, ms, onDone, cls = '') {
     try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     t = setTimeout(() => { stop(); onDone(); }, ms);
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, e => { e.stopPropagation(); stop(); });
-  b.addEventListener('click', e => { e.stopPropagation(); if (!t) anim(b, 'wiggle'); });
+  // released too early: wiggle (on pointerup, because the touchstart guard below suppresses click on touch)
+  b.addEventListener('pointerup', e => { e.stopPropagation(); const early = !!t; stop(); if (early) anim(b, 'wiggle'); });
+  for (const ev of ['pointercancel', 'lostpointercapture']) b.addEventListener(ev, e => { e.stopPropagation(); stop(); });
+  b.addEventListener('click', e => e.stopPropagation());
+  // Android: cancelling touchstart stops the browser's own long-press handling on this button
+  // (context menu, text selection, scroll takeover) before it starts; pointer events still arrive.
+  b.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  b.addEventListener('contextmenu', e => e.preventDefault());
   return b;
 }
 
@@ -886,7 +894,8 @@ function maybeRefresh(force = false) {
 function shelfScreen() {
   const urls = [];
   const grid = h('div', { class: 'shelf-grid' });
-  const root = h('main', { class: 'screen shelf' }, grid, holdBtn('⚙️', 'Γονείς', 3000, openGate, 'gear'));
+  // ⚙ top-right outside the scrolling grid, as in Wortinsel (away from the system's bottom-edge gestures)
+  const root = h('main', { class: 'screen shelf' }, h('div', { class: 'shelf-top' }, holdBtn('⚙️', 'Γονείς', 3000, openGate, 'gear')), grid);
   let gen = 0;
 
   async function render() {
