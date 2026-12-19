@@ -861,15 +861,16 @@ function holdBtn(icon, label, ms, onDone, cls = '') {
   return b;
 }
 
-// Fill the whole screen - the relaxed way (Wortinsel). Installed as an app, the manifest
-// ("display": "fullscreen") does it and the reader never forces anything: Android may show its
-// bars now and then, and leaving the app stays easy. In a normal browser tab, opening a book asks once.
+// Fill the whole screen. Wortinsel's "relaxed" rule asked only once and never in an installed app; the owner
+// wants full screen (19 Dec 2026): any tap on the shelf or in the reader asks again whenever the page is not
+// fullscreen, also inside the installed app when Android runs it in standalone mode (status and navigation
+// bars visible). Never in the parent area (typing a token must not be interrupted), never forced otherwise:
+// a swipe from the edge still shows the system bars, and leaving the app stays easy.
 function goFullscreen() {
-  if (TEST) return;
+  if (TEST && Q.get('fs') !== '1') return;
   try {
-    const mm = q => { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
-    if (document.fullscreenElement) return;
-    if (mm('(display-mode: fullscreen)') || mm('(display-mode: standalone)') || mm('(display-mode: minimal-ui)')) return;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    try { if (window.matchMedia('(display-mode: fullscreen)').matches) return; } catch (e) { /* ignore */ }
     const el = document.documentElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) return;
@@ -877,6 +878,8 @@ function goFullscreen() {
     if (p && p.catch) p.catch(() => {});
   } catch (e) { /* not allowed here: keep reading in the window */ }
 }
+document.addEventListener('click', () => { const sc = document.body.dataset.screen; if (sc === 'shelf' || sc === 'reader') goFullscreen(); }, true);
+document.addEventListener('pointerup', () => { if (document.body.dataset.screen === 'reader') goFullscreen(); }, true);
 
 const online = () => { try { return navigator.onLine !== false; } catch (e) { return true; } };
 
