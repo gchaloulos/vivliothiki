@@ -8,8 +8,8 @@
 // No skipWaiting: a new build takes over only when no page of the old one is open
 // (= the next launch). The page never reloads by itself; the parent area can ask for it.
 'use strict';
-const VERSION = "ec25a71f8d87";
-const FILES = [{"url":"index.html","size":67294,"sha":"5c42c6b07e96f0ae"},{"url":"manifest.webmanifest","size":841,"sha":"e2683e01f6238710"},{"url":"icons/icon-192.png","size":7307,"sha":"1d9af69e2a79cf08"},{"url":"icons/icon-512.png","size":20036,"sha":"1983e8d9ad4b3611"},{"url":"icons/icon-maskable-512.png","size":11823,"sha":"1ee25e2b70e8cc73"}];
+const VERSION = "9293713c2898";
+const FILES = [{"url":"index.html","size":68384,"sha":"e4bd437735d548c0"},{"url":"manifest.webmanifest","size":841,"sha":"e2683e01f6238710"},{"url":"icons/icon-192.png","size":7307,"sha":"1d9af69e2a79cf08"},{"url":"icons/icon-512.png","size":20036,"sha":"1983e8d9ad4b3611"},{"url":"icons/icon-maskable-512.png","size":11823,"sha":"1ee25e2b70e8cc73"}];
 const PREFIX = 'vivliothiki-app-';
 const CACHE = PREFIX + VERSION;
 const SCOPE = self.registration.scope;

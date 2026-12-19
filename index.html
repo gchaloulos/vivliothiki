@@ -63,6 +63,8 @@ button:focus-visible { outline: 4px solid var(--accent-deep); outline-offset: 4p
 .ibtn .emo { font-size: 50px; }
 .ibtn.big { width: 170px; height: 170px; }
 .ibtn.big .emo { font-size: 96px; }
+/* a hold button never hands the touch to the browser (scroll in the shelf would cancel the hold) */
+.hold { touch-action: none; -webkit-touch-callout: none; }
 .hold .hold-ring { position: absolute; inset: -6px; pointer-events: none; }
 .hold .hold-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .hold .hold-ring circle { fill: none; stroke: var(--accent-deep); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .15s ease; }
@@ -1208,6 +1210,18 @@ function parentScreen() {
   renderBooks();
   renderOffline();
 }
+
+// ======================================================================
+// global touch hygiene (from Wortinsel): no long-press menu (it would open on the ⚙ and ✖ hold
+// buttons instead of letting them fill), no pinch zoom, no double-tap zoom, no image dragging.
+// Exception: text fields of the parent area keep their menu, so the token can be pasted.
+// ======================================================================
+const isField = t => !!(t && t.closest && t.closest('input, textarea'));
+document.addEventListener('contextmenu', e => { if (!isField(e.target)) e.preventDefault(); });
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
+document.addEventListener('dragstart', e => e.preventDefault());
 
 // ======================================================================
 // test hooks (?test=1 only)
