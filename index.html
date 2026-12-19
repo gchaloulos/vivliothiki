@@ -894,7 +894,7 @@ function shelfScreen() {
     for (const b of list) {
       const prog = lib.progress(b.id);
       const cls = ['bk', b.available ? 'ready' : 'off', prog ? 'busy' : ''].join(' ');
-      const card = h('button', { class: cls, type: 'button', 'aria-label': b.title, dataset: { book: b.id }, onclick: () => tapBook(b.id, card) });
+      const card = h('button', { class: cls, type: 'button', 'aria-label': b.title, dataset: { book: b.id }, onclick: () => tapBook(b.id) });
       const tu = await lib.thumbUrl(b.id);
       if (g !== gen) { if (tu) URL.revokeObjectURL(tu); return; }
       if (tu) { urls.push(tu); card.append(h('img', { src: tu, alt: '', draggable: 'false' })); }
@@ -910,13 +910,15 @@ function shelfScreen() {
     grid.replaceChildren(...cards);
   }
 
-  async function tapBook(id, card) {
+  // the shelf re-renders while a book downloads: always animate the card that is on screen now
+  const cardOf = id => grid.querySelector(`.bk[data-book="${CSS.escape(id)}"]`);
+  async function tapBook(id) {
     const b = libraryList(state).find(x => x.id === id);
     if (!b) return;
     if (b.available) { openReader(id); return; }
     if (lib.isBusy(id)) return;
-    if (!online() || !sourceReady(state)) { anim(card, 'wobble'); return; }
-    try { await lib.download(id); } catch (e) { anim(card, 'wobble'); return; }
+    if (!online() || !sourceReady(state)) { anim(cardOf(id), 'wobble'); return; }
+    try { await lib.download(id); } catch (e) { await render(); anim(cardOf(id), 'wobble'); return; }
     if (document.body.dataset.screen === 'shelf') openReader(id);
   }
 
