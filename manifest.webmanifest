@@ -1,0 +1,37 @@
+{
+  "name": "Τα βιβλία μας",
+  "short_name": "Βιβλία",
+  "description": "Βιβλιοθήκη με εικονοβιβλία για παιδιά, χωρίς σύνδεση.",
+  "lang": "el",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "theme_color": "#f6efe2",
+  "background_color": "#f6efe2",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

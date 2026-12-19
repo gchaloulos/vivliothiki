@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Τα βιβλία μας</title>
+<meta name="claude:search" content="An offline picture-book reader for young children who cannot read yet: a shelf of covers, one page per screen, big tap zones and swipes, page dots and optional read-aloud. Books are kept on the device; a parent area behind a simple sum manages them.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#f6efe2">
+<meta name="application-name" content="Τα βιβλία μας">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Βιβλία">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="referrer" content="no-referrer">
+<style>/* Τα βιβλία μας — calm, warm, flat (palette and buttons from Wortinsel). */
+:root {
+  --accent: #d9894a;
+  --bg: #f6efe2;
+  --paper: #fffdf8;
+  --ink: #3d342b;
+  --muted: #8a7d6c;
+  --line: #eadfcb;
+  --good: #5aa469;
+  --night: #2f2a26;
+  --accent-deep: color-mix(in srgb, var(--accent) 78%, #3d342b);
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", "Varela Round", "Segoe UI Rounded", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  --emoji: "Noto Color Emoji", "Samsung Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  --pad: clamp(12px, 2.4vmin, 36px);
+  --btn: 96px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--ink); font-family: var(--font);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation; overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+img { -webkit-user-drag: none; pointer-events: none; }
+button {
+  font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+button:focus { outline: none; }
+button:focus-visible { outline: 4px solid var(--accent-deep); outline-offset: 4px; }
+[hidden] { display: none !important; }
+.emo { font-family: var(--emoji); line-height: 1; display: inline-block; font-style: normal; }
+
+#app { position: fixed; inset: 0; display: flex; }
+.screen { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--pad); padding-top: max(var(--pad), env(safe-area-inset-top)); gap: var(--pad); position: relative; }
+
+/* ---------- buttons (Wortinsel) ---------- */
+.ibtn {
+  width: var(--btn); height: var(--btn); flex: 0 0 auto; border-radius: 50%;
+  background: var(--paper); box-shadow: 0 6px 0 var(--line); display: grid; place-items: center;
+  font-size: 50px; position: relative; transition: transform .12s ease, box-shadow .12s ease;
+}
+.ibtn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--line); }
+.ibtn .emo { font-size: 50px; }
+.ibtn.big { width: 170px; height: 170px; }
+.ibtn.big .emo { font-size: 96px; }
+.hold .hold-ring { position: absolute; inset: -6px; pointer-events: none; }
+.hold .hold-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hold .hold-ring circle { fill: none; stroke: var(--accent-deep); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .15s ease; }
+.hold.holding .hold-ring circle { stroke-dashoffset: 0 !important; transition: stroke-dashoffset var(--hold) linear; }
+.hold.holding { transform: scale(.94); }
+
+/* ---------- shelf ---------- */
+.shelf { overflow-y: auto; touch-action: pan-y; }
+.shelf-grid {
+  display: grid; gap: clamp(20px, 3vmin, 44px); padding: 10px 10px 140px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(180px, 22vw, 300px), 1fr)); align-content: start;
+}
+.bk {
+  position: relative; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--paper);
+  box-shadow: 0 8px 0 var(--line), 0 10px 24px rgba(61,52,43,.12); transition: transform .12s ease, opacity .2s;
+}
+.bk:active { transform: translateY(4px) scale(.98); }
+.bk img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bk-blank { position: absolute; inset: 0; display: grid; place-items: center; background: #f3e4c4; font-size: 90px; }
+.bk.off img, .bk.off .bk-blank { opacity: .42; filter: saturate(.35); }
+.bk-cloud { position: absolute; right: 10px; bottom: 10px; width: 74px; height: 74px; border-radius: 50%; background: var(--paper); display: grid; place-items: center; font-size: 44px; box-shadow: 0 4px 0 var(--line); }
+.bk-ring { position: absolute; inset: 0; margin: auto; width: 46%; aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--p) * 360deg), rgba(255,253,248,.85) 0); box-shadow: 0 0 0 10px rgba(255,253,248,.85); }
+.bk.busy .bk-cloud { display: none; }
+.shelf-empty { grid-column: 1 / -1; display: grid; place-items: center; min-height: 60vh; font-size: 200px; opacity: .5; }
+.gear { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: 18px; width: 76px; height: 76px; opacity: .55; }
+.gear .emo { font-size: 38px; }
+
+/* ---------- reader ---------- */
+.reader { background: var(--night); padding: 0; gap: 0; touch-action: none; }
+.stage { position: absolute; inset: 14px 14px 46px 14px; }
+/* fills the stage whatever the image size; the shadow follows the page, not the letterbox */
+.page-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 10px 28px rgba(0,0,0,.5)); }
+.dots { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.28); transition: transform .2s, background .2s; }
+.dot.on { background: #fff; transform: scale(1.35); }
+.reader .home { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); width: 80px; height: 80px; opacity: .8; }
+.reader .home .emo { font-size: 38px; }
+.reader .speak { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 46px; }
+body.speaking .reader .speak { animation: bounce .9s ease infinite; }
+.end { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 80px; background: rgba(47,42,38,.94); animation: fadein .2s ease both; }
+.reader.at-end .stage, .reader.at-end .speak { visibility: hidden; }
+.in-next { animation: innext .26s ease; }
+.in-prev { animation: inprev .26s ease; }
+.bump { animation: bump .3s ease; }
+@keyframes innext { from { transform: translateX(6%); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes inprev { from { transform: translateX(-6%); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes bump { 0%,100% { transform: none; } 40% { transform: translateX(-12px); } 70% { transform: translateX(6px); } }
+
+.shake { animation: shake .35s ease; }
+.wobble { animation: wobble .4s ease; }
+.wiggle { animation: wobble .3s ease; }
+@keyframes bounce { 0%,100% { transform: scale(1); } 40% { transform: scale(1.12); } 70% { transform: scale(.96); } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-14px); } 40% { transform: translateX(12px); } 60% { transform: translateX(-8px); } 80% { transform: translateX(5px); } }
+@keyframes wobble { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 50% { transform: rotate(5deg); } 75% { transform: rotate(-3deg); } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- parent gate + area (adults; text is fine here) ---------- */
+.gate { position: fixed; inset: 0; background: rgba(61,52,43,.45); display: grid; place-items: center; z-index: 40; animation: fadein .2s ease both; }
+.gate-box { background: var(--paper); border-radius: 32px; padding: 32px 40px; width: min(92vw, 520px); display: flex; flex-direction: column; align-items: center; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+.gate-title { font-size: 30px; font-weight: 800; }
+.gate-sub { color: var(--muted); font-size: 20px; text-align: center; }
+.gate-q { font-size: 56px; font-weight: 800; margin-top: 8px; }
+.gate-answer { font-size: 44px; font-weight: 800; min-width: 140px; min-height: 64px; text-align: center; border-bottom: 4px solid var(--line); }
+.keypad { display: grid; grid-template-columns: repeat(3, 100px); gap: 12px; margin-top: 10px; }
+.key { height: 96px; border-radius: 24px; background: var(--bg); font-size: 40px; font-weight: 800; box-shadow: 0 5px 0 var(--line); }
+.key:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--line); }
+.key.ok { background: var(--good); color: #fff; }
+.gate-close { margin-top: 6px; font-size: 22px; color: var(--muted); padding: 18px 30px; min-height: 64px; }
+
+.parent { overflow-y: auto; display: block; touch-action: pan-y; -webkit-user-select: text; user-select: text; font-size: 20px; padding-bottom: 60px; }
+.parent > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
+.p-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.p-head h1 { font-size: 34px; margin: 0; }
+.p-sec { background: var(--paper); border-radius: 24px; padding: 20px 26px; margin-bottom: 18px; box-shadow: 0 4px 0 var(--line); }
+.p-sec h2 { font-size: 24px; margin: 0 0 12px; }
+.p-note { color: var(--muted); margin: 6px 0 12px; font-size: 17px; }
+.p-msg { margin: 10px 0 4px; font-weight: 700; min-height: 1em; }
+.p-msg:empty { display: none; }
+.p-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.p-row > span:first-child { flex: 1 1 220px; }
+.p-row.check { justify-content: flex-start; }
+.p-row.check input { width: 32px; height: 32px; }
+.p-acts { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.p-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 60px; padding: 0 22px; border-radius: 20px; background: var(--bg); box-shadow: 0 4px 0 var(--line); font-weight: 800; font-size: 19px; cursor: pointer; }
+.p-btn.warn { background: #fbe3dc; color: #9a3b22; }
+.p-btn.warn.armed { background: #c4532f; color: #fff; }
+.p-input { font: inherit; font-size: 21px; font-weight: 700; color: var(--ink); min-height: 60px; width: min(440px, 80vw); padding: 0 18px;
+  border: 3px solid var(--line); border-radius: 18px; background: var(--bg); -webkit-user-select: text; user-select: text; }
+.p-input:focus { outline: none; border-color: var(--accent); background: var(--paper); }
+.p-file { font-size: 18px; }
+.p-books { display: flex; flex-direction: column; }
+.p-book { display: flex; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.p-thumb { width: 66px; height: 88px; border-radius: 8px; object-fit: cover; background: #f3e4c4; flex: 0 0 auto; }
+.p-book-txt { flex: 1 1 300px; }
+.p-book-title { font-weight: 800; }
+.p-book-sub { color: var(--muted); font-size: 17px; }
+.p-book .p-acts { margin-top: 0; }
+</style>
+</head>
+<body data-screen="boot">
+<div id="app"></div>
+<script>(function(){'use strict';
+// ---- logic.js ----
+// Pure logic of the reader: state, book format checks, library list, page navigation, ZIP reading.
+// No DOM here (node tests import this file directly).
+
+const STATE_VERSION = 1;
+const FORMAT = 1;
+const MAX_PAGES = 64;
+const DEFAULT_API = 'https://api.github.com';
+
+const ID_RE = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+const FILE_RE = /^[a-z0-9][a-z0-9_-]{0,40}\.(webp|png|jpg|jpeg|m4a|mp3|ogg|opus|webm)$/;
+const SHA_RE = /^[0-9a-f]{16}$/;
+const VER_RE = /^[0-9a-f]{8,40}$/;
+const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+
+const IMAGE_TYPES = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const AUDIO_TYPES = { m4a: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm' };
+function fileType(name) {
+  const ext = String(name).split('.').pop().toLowerCase();
+  return IMAGE_TYPES[ext] || AUDIO_TYPES[ext] || 'application/octet-stream';
+}
+const isImage = n => !!IMAGE_TYPES[String(n).split('.').pop().toLowerCase()];
+const isAudio = n => !!AUDIO_TYPES[String(n).split('.').pop().toLowerCase()];
+
+// ---------------------------------------------------------------------------
+// state (localStorage "vivliothiki.state")
+// ---------------------------------------------------------------------------
+function freshState() {
+  return { v: STATE_VERSION, src: { api: DEFAULT_API, repo: '', token: '', branch: 'main' },
+    catalog: { at: 0, books: [] }, have: {}, thumbs: {}, pos: {}, tts: false };
+}
+
+const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = v => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+
+function cleanMeta(b) {
+  if (!b || typeof b !== 'object' || !ID_RE.test(b.id) || !VER_RE.test(b.version)) return null;
+  return { id: b.id, title: str(b.title, 200), version: b.version, pages: Math.min(MAX_PAGES, num(b.pages)), bytes: num(b.bytes),
+    thumb: FILE_RE.test(b.thumb || '') && isImage(b.thumb) ? b.thumb : null };
+}
+
+// Any unreadable / foreign value -> fresh state; known fields are cleaned one by one.
+function migrateState(raw) {
+  const s = freshState();
+  if (!raw || typeof raw !== 'object' || raw.v !== STATE_VERSION) return s;
+  if (raw.src && typeof raw.src === 'object') {
+    s.src.api = /^https?:\/\/[^\s]+$/.test(raw.src.api || '') ? raw.src.api.replace(/\/+$/, '') : DEFAULT_API;
+    s.src.repo = REPO_RE.test(raw.src.repo || '') ? raw.src.repo : '';
+    s.src.token = str(raw.src.token, 300).trim();
+    s.src.branch = /^[A-Za-z0-9_./-]{1,100}$/.test(raw.src.branch || '') ? raw.src.branch : 'main';
+  }
+  if (raw.catalog && Array.isArray(raw.catalog.books)) {
+    s.catalog.at = num(raw.catalog.at);
+    s.catalog.books = raw.catalog.books.map(cleanMeta).filter(Boolean);
+  }
+  if (raw.have && typeof raw.have === 'object') {
+    for (const [id, h] of Object.entries(raw.have)) {
+      const m = cleanMeta(Object.assign({}, h, { id }));
+      if (!m || !Array.isArray(h.files)) continue;
+      s.have[id] = Object.assign(m, { source: h.source === 'file' ? 'file' : 'github', at: num(h.at),
+        files: h.files.filter(f => typeof f === 'string' && FILE_RE.test(f)) });
+    }
+  }
+  if (raw.thumbs && typeof raw.thumbs === 'object') for (const [id, v] of Object.entries(raw.thumbs)) if (ID_RE.test(id) && VER_RE.test(v)) s.thumbs[id] = v;
+  if (raw.pos && typeof raw.pos === 'object') for (const [id, p] of Object.entries(raw.pos)) if (ID_RE.test(id)) s.pos[id] = num(p);
+  s.tts = raw.tts === true;
+  return s;
+}
+
+const isRepo = r => REPO_RE.test(String(r || ''));
+function sourceReady(s) { return !!(s && s.src && isRepo(s.src.repo) && s.src.token); }
+
+// Setup link: #src=<base64url of {"repo","token","branch"}> (the fragment never reaches a server).
+function parseSetupHash(hash) {
+  const m = /^#src=([A-Za-z0-9_-]+={0,2})$/.exec(String(hash || ''));
+  if (!m) return null;
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bin = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+    const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    const o = JSON.parse(json);
+    if (!o || !isRepo(o.repo) || typeof o.token !== 'string' || !o.token.trim()) return null;
+    return { repo: o.repo, token: o.token.trim().slice(0, 300), branch: typeof o.branch === 'string' && o.branch ? o.branch : 'main' };
+  } catch (e) { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// book format (see FORMAT.md)
+// ---------------------------------------------------------------------------
+// Returns { ok, errors[], book } — book is a cleaned copy.
+function checkBook(b) {
+  const errors = [];
+  const e = m => errors.push(m);
+  if (!b || typeof b !== 'object') return { ok: false, errors: ['book.json is not an object'], book: null };
+  if (b.format !== FORMAT) e('format must be ' + FORMAT);
+  if (!ID_RE.test(b.id || '')) e('id: lowercase letters, digits, - and _ only');
+  if (typeof b.title !== 'string' || !b.title.trim()) e('title missing');
+  if (!VER_RE.test(b.version || '')) e('version: 8-40 hex characters');
+  const files = new Map();
+  if (!Array.isArray(b.files) || !b.files.length) e('files missing');
+  else for (const f of b.files) {
+    if (!f || !FILE_RE.test(f.name || '')) { e('bad file name: ' + JSON.stringify(f && f.name)); continue; }
+    if (files.has(f.name)) e('file listed twice: ' + f.name);
+    if (!Number.isInteger(f.size) || f.size <= 0 || f.size > 20 * 1048576) e(f.name + ': bad size');
+    if (!SHA_RE.test(f.sha || '')) e(f.name + ': sha must be 16 hex characters');
+    files.set(f.name, { name: f.name, size: f.size, sha: f.sha });
+  }
+  if (!Array.isArray(b.pages) || !b.pages.length) e('pages missing');
+  else if (b.pages.length > MAX_PAGES) e('more than ' + MAX_PAGES + ' pages');
+  const pages = [];
+  for (const [i, p] of (Array.isArray(b.pages) ? b.pages : []).entries()) {
+    if (!p || typeof p !== 'object') { e(`page ${i}: not an object`); continue; }
+    if (!isImage(p.img) || !files.has(p.img)) e(`page ${i}: img must be an image listed in files`);
+    if (p.audio != null && (!isAudio(p.audio) || !files.has(p.audio))) e(`page ${i}: audio must be an audio file listed in files`);
+    if (p.text != null && typeof p.text !== 'string') e(`page ${i}: text must be a string`);
+    pages.push({ img: p.img, audio: p.audio || null, text: typeof p.text === 'string' ? p.text.slice(0, 4000) : '' });
+  }
+  if (b.thumb != null && (!isImage(b.thumb) || !files.has(b.thumb))) e('thumb must be an image listed in files');
+  const used = new Set(pages.flatMap(p => [p.img, p.audio]).concat(b.thumb ? [b.thumb] : []).filter(Boolean));
+  for (const n of files.keys()) if (!used.has(n)) e('file not used by any page: ' + n);
+  const ok = !errors.length;
+  return { ok, errors, book: ok ? { format: FORMAT, id: b.id, title: b.title.trim().slice(0, 200), version: b.version,
+    thumb: b.thumb || null, pages, files: [...files.values()],
+    bytes: [...files.values()].reduce((a, f) => a + f.size, 0) } : null };
+}
+
+// Library index (index.json in the books repository).
+function checkCatalog(c) {
+  if (!c || c.format !== FORMAT || !Array.isArray(c.books)) return null;
+  const seen = new Set(), books = [];
+  for (const b of c.books) { const m = cleanMeta(b); if (m && !seen.has(m.id)) { seen.add(m.id); books.push(m); } }
+  return books;
+}
+
+// ---------------------------------------------------------------------------
+// shelf
+// ---------------------------------------------------------------------------
+// Catalogue order first, then books that exist only on this device (imported), by id.
+// available: readable offline now; update: a newer version is in the catalogue.
+function libraryList(s) {
+  const out = [], seen = new Set();
+  for (const b of s.catalog.books) {
+    const h = s.have[b.id];
+    out.push({ id: b.id, title: b.title || (h && h.title) || b.id, pages: b.pages, bytes: b.bytes, version: b.version,
+      available: !!h, update: !!h && h.version !== b.version, local: false, inCatalog: true });
+    seen.add(b.id);
+  }
+  for (const id of Object.keys(s.have).sort()) {
+    if (seen.has(id)) continue;
+    const h = s.have[id];
+    out.push({ id, title: h.title || id, pages: h.pages, bytes: h.bytes, version: h.version, available: true, update: false, local: true, inCatalog: false });
+  }
+  return out;
+}
+
+// Which books should be (re)downloaded in the background after a catalogue refresh:
+// only books the family already keeps offline and that have a newer version.
+const booksToUpdate = s => libraryList(s).filter(b => b.update && s.have[b.id].source === 'github').map(b => b.id);
+
+// ---------------------------------------------------------------------------
+// reader navigation
+// ---------------------------------------------------------------------------
+// Tap: left 35 % of the screen goes back, the rest goes forward (the forward zone is the bigger one).
+function tapZone(x, width) { return x < width * 0.35 ? 'prev' : 'next'; }
+
+// Swipe: a mostly horizontal move of at least 50 px (or 8 % of the width).
+function swipeDir(dx, dy, width = 1000) {
+  const min = Math.max(50, Math.min(120, width * 0.08));
+  if (Math.abs(dx) < min || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
+  return dx < 0 ? 'next' : 'prev';
+}
+
+// Page index after a step; n pages, the index n means "end screen".
+function step(page, dir, n) {
+  if (dir === 'next') return Math.min(n, page + 1);
+  if (dir === 'prev') return Math.max(0, Math.min(n - 1, page - 1));
+  return page;
+}
+
+// Where a book opens: the saved page, or the cover when it was finished or the saved page is out of range.
+function startPage(pos, n) { return Number.isInteger(pos) && pos > 0 && pos < n ? pos : 0; }
+
+// Greek size label for the parent area.
+function sizeLabel(bytes) {
+  if (!bytes) return '0 KB';
+  if (bytes < 1048576) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  return (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
+}
+
+// ---------------------------------------------------------------------------
+// .vivlio file = ZIP (stored or deflated) with book.json + the files it lists
+// ---------------------------------------------------------------------------
+async function readZip(buf, inflate = null) {
+  const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  // end of central directory: search backwards (comment up to 64 KB)
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip file');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = new Map();
+  const dec = new TextDecoder();
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('broken zip directory');
+    const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true), size = dv.getUint32(p + 24, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    if (flags & 1) throw new Error('encrypted zip entries are not supported');
+    if (name.endsWith('/')) continue;
+    if (dv.getUint32(local, true) !== 0x04034b50) throw new Error('broken zip entry: ' + name);
+    const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const raw = u8.subarray(start, start + csize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8) {
+      if (!inflate) throw new Error('compressed zip entries need a decompressor: ' + name);
+      data = await inflate(raw);
+    } else throw new Error('unsupported zip method ' + method + ': ' + name);
+    if (data.length !== size) throw new Error('size mismatch in zip: ' + name);
+    // files may sit in one top folder (zipped folder): keep the base name
+    out.set(name.split('/').pop(), data);
+  }
+  return out;
+}
+
+// ---- pwa.js ----
+// Offline support (installable PWA), copied from Wortinsel and trimmed: no audio packs; the precache
+// holds only the app itself (books live in their own cache, see books.js).
+// Registers ./sw.js only where it can work
+// (secure context: https or localhost, service workers available) and never lets a
+// failure reach the reader: every call is guarded, every wait has a timeout.
+// Inside a sandboxed iframe (opaque origin) even *reading* navigator.serviceWorker or
+// caches throws; that simply means "offline mode not available here".
+
+function createOffline({ onChange = () => {}, canAutoUpdate = () => false } = {}) {
+  let reg = null, regError = null, started = false, persistAsked = false;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const changed = () => { try { onChange(); } catch (e) { /* ignore */ } try { autoUpdate(); } catch (e) { /* ignore */ } };
+
+  function sw() {
+    try {
+      if (!window.isSecureContext) return null;
+      if (location.protocol !== 'https:' && location.protocol !== 'http:') return null;
+      const c = navigator.serviceWorker;
+      return c && typeof c.register === 'function' ? c : null;
+    } catch (e) { return null; }
+  }
+  const supported = !!sw();
+
+  function watch(r) {
+    try {
+      r.addEventListener('updatefound', () => {
+        changed();
+        const w = r.installing;
+        if (w) w.addEventListener('statechange', changed);
+      });
+      for (const w of [r.installing, r.waiting, r.active]) if (w) w.addEventListener('statechange', changed);
+    } catch (e) { /* ignore */ }
+  }
+
+  async function register() {
+    const c = sw();
+    if (!c) return null;
+    try {
+      reg = await c.register('sw.js', { scope: './', updateViaCache: 'none' });
+      regError = null;
+      watch(reg);
+    } catch (e) { reg = null; regError = String((e && e.message) || e); }
+    changed();
+    return reg;
+  }
+
+  // Register after the page has loaded, so the first visit's own requests go first.
+  function start() {
+    if (started || !supported) return;
+    started = true;
+    const go = () => { register().catch(() => {}); };
+    try {
+      if (document.readyState === 'complete') setTimeout(go, 0);
+      else window.addEventListener('load', go, { once: true });
+    } catch (e) { /* ignore */ }
+  }
+
+  function ask(worker, msg, ms) {
+    return new Promise(resolve => {
+      let t = null;
+      try {
+        const ch = new MessageChannel();
+        t = setTimeout(() => resolve(null), ms);
+        ch.port1.onmessage = e => { clearTimeout(t); resolve(e.data); };
+        worker.postMessage(msg, [ch.port2]);
+      } catch (e) { clearTimeout(t); resolve(null); }
+    });
+  }
+
+  // { kind: 'unsupported' | 'error' | 'starting' | 'installing' | 'partial' | 'ready',
+  //   update (a newer build is waiting), version, error }
+  async function status() {
+    const res = { kind: 'unsupported', update: false, error: null };
+    if (!supported) return res;
+    if (regError) { res.kind = 'error'; res.error = regError; return res; }
+    if (!reg) { res.kind = 'starting'; return res; }
+    try {
+      res.update = !!(reg.waiting && reg.active);
+      if (reg.active) {
+        const st = await ask(reg.active, { type: 'status' }, 4000);
+        if (st && Array.isArray(st.missing)) {
+          res.kind = st.missing.length ? 'partial' : 'ready';
+          res.version = st.version;
+          return res;
+        }
+      }
+      // installing (first visit) or no answer
+      res.kind = reg.installing || reg.waiting ? 'installing' : 'partial';
+    } catch (e) { res.kind = 'error'; res.error = String((e && e.message) || e); }
+    return res;
+  }
+
+  // Parent button: download every file again into the current cache, and look for a new build.
+  async function refresh() {
+    if (!supported) return { ok: false, error: 'unsupported' };
+    try {
+      if (!reg) await register();
+      if (!reg) return { ok: false, error: regError || 'not registered' };
+      let out = { ok: true };
+      if (reg.active) out = (await ask(reg.active, { type: 'refresh' }, 300000)) || { ok: false, error: 'timeout' };
+      try { await Promise.race([reg.update(), sleep(15000)]); } catch (e) { /* offline: fine */ }
+      changed();
+      return out;
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  }
+
+  // Parent button only: switch to a waiting new build now (reloads this page once).
+  function activateUpdate() {
+    try {
+      const c = sw();
+      if (!c || !reg || !reg.waiting) return false;
+      c.addEventListener('controllerchange', () => { try { location.reload(); } catch (e) { /* ignore */ } }, { once: true });
+      reg.waiting.postMessage({ type: 'skipWaiting' });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // A finished new build is switched on by itself, but only while nobody is reading (shelf screen):
+  // the page reloads once, before the first tap. At most once a minute, so a broken build cannot loop.
+  function autoUpdate() {
+    if (!reg || !reg.waiting || !reg.active) return;
+    let ok = false;
+    try { ok = !!canAutoUpdate(); } catch (e) { ok = false; }
+    if (!ok) return;
+    try {
+      const last = Number(sessionStorage.getItem('vivliothiki.autoupdate') || 0);
+      if (Date.now() - last < 60000) return;
+      sessionStorage.setItem('vivliothiki.autoupdate', String(Date.now()));
+    } catch (e) { return; }
+    activateUpdate();
+  }
+
+  // Ask the browser not to evict our storage (also asked after the first stored book).
+  function persist() {
+    if (persistAsked) return;
+    persistAsked = true;
+    try {
+      const s = navigator.storage;
+      if (s && typeof s.persist === 'function') {
+        const p = s.persist();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  return { supported, start, status, refresh, activateUpdate, autoUpdate, persist };
+}
+
+// ---- books.js ----
+// Books on this device: storage (Cache Storage, memory fallback), the private GitHub source,
+// .vivlio import, background updates and removal. Books never go into the app's precache:
+// each one is downloaded when it is first opened (or imported) and kept until a parent removes it.
+
+const BOOK_CACHE = 'vivliothiki-books'; // NOT prefixed like the app caches, so a new app build never deletes it
+
+function createStore() {
+  const mem = new Map();
+  let cachePromise = null;
+  const key = k => new URL(k, location.href).href;
+  function cache() {
+    if (!cachePromise) {
+      cachePromise = (async () => {
+        try { if (typeof caches === 'undefined' || !window.isSecureContext) return null; return await caches.open(BOOK_CACHE); } catch (e) { return null; }
+      })();
+    }
+    return cachePromise;
+  }
+  return {
+    async kind() { return (await cache()) ? 'cache' : 'memory'; },
+    async put(k, blob) {
+      const c = await cache();
+      if (!c) { mem.set(key(k), blob); return; }
+      await c.put(key(k), new Response(blob, { headers: { 'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size) } }));
+    },
+    async get(k) {
+      const c = await cache();
+      if (!c) return mem.get(key(k)) || null;
+      try { const r = await c.match(key(k)); return r ? await r.blob() : null; } catch (e) { return null; }
+    },
+    async delPrefix(prefix) {
+      const p = key(prefix);
+      const c = await cache();
+      if (!c) { for (const k of [...mem.keys()]) if (k.startsWith(p)) mem.delete(k); return; }
+      for (const r of await c.keys()) if (r.url.startsWith(p)) await c.delete(r);
+    },
+  };
+}
+
+async function sha16(buf) {
+  try {
+    if (!(crypto && crypto.subtle)) return null;
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    return Array.from(d.slice(0, 8), x => x.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return null; }
+}
+async function verified(name, buf, f) {
+  if (buf.byteLength !== f.size) throw codeErr('broken', `${name}: ${buf.byteLength} bytes, expected ${f.size}`);
+  const h = await sha16(buf);
+  if (h && h !== f.sha) throw codeErr('broken', name + ': content differs from book.json');
+  return new Blob([buf], { type: fileType(name) });
+}
+function codeErr(code, msg) { const e = new Error(msg); e.code = code; return e; }
+
+async function inflateRaw(u8) {
+  if (typeof DecompressionStream !== 'function') throw codeErr('broken', 'compressed .vivlio not supported on this browser');
+  const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+const fileKey = (id, ver, name) => `__books/${id}/${ver}/${name}`;
+const thumbKey = id => `__thumbs/${id}`;
+
+// getState(): live state object; save(): persist it; onChange(): something visible changed.
+function createLibrary({ getState, save, onChange = () => {}, fetchImpl = (...a) => fetch(...a) }) {
+  const store = createStore();
+  const busy = new Map(); // id -> { done, total } while downloading
+  let refreshing = null;
+  const changed = () => { try { onChange(); } catch (e) { /* ignore */ } };
+
+  async function gh(path, { json = false } = {}) {
+    const s = getState().src;
+    const url = `${s.api}/repos/${s.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(s.branch)}`;
+    let r;
+    try {
+      r = await fetchImpl(url, { cache: 'no-store', credentials: 'omit',
+        headers: { Accept: 'application/vnd.github.raw+json', Authorization: 'Bearer ' + s.token } });
+    } catch (e) { throw codeErr('offline', 'no connection'); }
+    if (r.status === 401 || r.status === 403) throw codeErr('auth', 'HTTP ' + r.status);
+    if (r.status === 404) throw codeErr('notfound', path + ': HTTP 404');
+    if (!r.ok) throw codeErr('http', path + ': HTTP ' + r.status);
+    return json ? r.json() : r.arrayBuffer();
+  }
+
+  async function putThumb(id, ver, blob) {
+    await store.put(thumbKey(id), blob);
+    getState().thumbs[id] = ver;
+  }
+
+  // Catalogue from the books repository (index.json), then cover thumbnails for new versions,
+  // then background updates of books that are already kept offline.
+  async function refreshCatalog() {
+    if (!sourceReady(getState())) throw codeErr('nosource', 'no source set');
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      const books = checkCatalog(await gh('index.json', { json: true }));
+      if (!books) throw codeErr('broken', 'index.json has an unknown format');
+      const st = getState();
+      st.catalog = { at: Date.now(), books };
+      save(); changed();
+      for (const b of books) {
+        if (st.thumbs[b.id] === b.version || !b.thumb) continue;
+        try { await putThumb(b.id, b.version, await verifiedless(b.thumb, await gh(`${b.id}/${b.thumb}`))); save(); changed(); } catch (e) { if (e.code === 'offline' || e.code === 'auth') break; }
+      }
+      for (const id of books.filter(b => st.have[b.id] && st.have[b.id].source === 'github' && st.have[b.id].version !== b.version).map(b => b.id)) {
+        try { await download(id); } catch (e) { if (e.code === 'offline' || e.code === 'auth') break; }
+      }
+      return books.length;
+    })();
+    try { return await refreshing; } finally { refreshing = null; }
+  }
+  const verifiedless = (name, buf) => new Blob([buf], { type: fileType(name) });
+
+  // Store a checked book (book = cleaned book.json, files = name -> Blob). Old versions are removed after.
+  async function install(book, getFile, source, onProgress) {
+    const total = book.files.length;
+    let done = 0;
+    const queue = book.files.slice();
+    const worker = async () => {
+      while (queue.length) {
+        const f = queue.shift();
+        const blob = await verified(f.name, await getFile(f.name), f);
+        await store.put(fileKey(book.id, book.version, f.name), blob);
+        done++; if (onProgress) onProgress(done, total);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    await store.put(fileKey(book.id, book.version, 'book.json'), new Blob([JSON.stringify(book)], { type: 'application/json' }));
+    const st = getState();
+    const old = st.have[book.id];
+    st.have[book.id] = { id: book.id, title: book.title, version: book.version, pages: book.pages.length, bytes: book.bytes,
+      thumb: book.thumb, source, at: Date.now(), files: book.files.map(f => f.name) };
+    if (book.thumb) {
+      const tb = await store.get(fileKey(book.id, book.version, book.thumb));
+      if (tb) await putThumb(book.id, book.version, tb);
+    }
+    save();
+    if (old && old.version !== book.version) await store.delPrefix(`__books/${book.id}/${old.version}/`);
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) { /* ignore */ }
+    changed();
+  }
+
+  // Download one book from the source (all pages before it counts as available).
+  async function download(id) {
+    if (busy.has(id)) return busy.get(id).promise;
+    const entry = { done: 0, total: 0, promise: null };
+    busy.set(id, entry); changed();
+    entry.promise = (async () => {
+      try {
+        const res = checkBook(await gh(`${id}/book.json`, { json: true }));
+        if (!res.ok) throw codeErr('broken', id + '/book.json: ' + res.errors.join('; '));
+        if (res.book.id !== id) throw codeErr('broken', `${id}/book.json has id ${res.book.id}`);
+        entry.total = res.book.files.length;
+        await install(res.book, name => gh(`${id}/${name}`), 'github', (d, t) => { entry.done = d; entry.total = t; changed(); });
+      } finally { busy.delete(id); changed(); }
+    })();
+    return entry.promise;
+  }
+
+  // Import a .vivlio file (a ZIP of a book folder). Returns the cleaned book.
+  async function importFile(file) {
+    let files;
+    try { files = await readZip(await file.arrayBuffer(), inflateRaw); } catch (e) { throw codeErr('broken', e.message); }
+    const raw = files.get('book.json');
+    if (!raw) throw codeErr('broken', 'book.json missing in the file');
+    let json;
+    try { json = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { throw codeErr('broken', 'book.json is not valid JSON'); }
+    const res = checkBook(json);
+    if (!res.ok) throw codeErr('broken', res.errors.join('; '));
+    for (const f of res.book.files) if (!files.has(f.name)) throw codeErr('broken', f.name + ' missing in the file');
+    await install(res.book, async name => { const u = files.get(name); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); }, 'file');
+    return res.book;
+  }
+
+  async function remove(id) {
+    const st = getState();
+    delete st.have[id];
+    delete st.pos[id];
+    if (!st.catalog.books.some(b => b.id === id)) { delete st.thumbs[id]; await store.delPrefix(thumbKey(id)); }
+    save();
+    await store.delPrefix(`__books/${id}/`);
+    changed();
+  }
+
+  // Object URLs of a stored book's pages; call revoke() when the reader closes.
+  async function openBook(id) {
+    const h = getState().have[id];
+    if (!h) return null;
+    const meta = await store.get(fileKey(id, h.version, 'book.json'));
+    if (!meta) return null;
+    const book = JSON.parse(await meta.text());
+    const urls = [];
+    const url = async name => { if (!name) return null; const b = await store.get(fileKey(id, h.version, name)); if (!b) return null; const u = URL.createObjectURL(b); urls.push(u); return u; };
+    const pages = [];
+    for (const p of book.pages) pages.push({ img: await url(p.img), audio: await url(p.audio), text: p.text || '' });
+    if (pages.some(p => !p.img)) { urls.forEach(u => URL.revokeObjectURL(u)); return null; }
+    return { id, title: book.title, pages, revoke: () => urls.forEach(u => URL.revokeObjectURL(u)) };
+  }
+
+  async function thumbUrl(id) {
+    const b = await store.get(thumbKey(id));
+    return b ? URL.createObjectURL(b) : null;
+  }
+
+  return { refreshCatalog, download, importFile, remove, openBook, thumbUrl, progress: id => busy.get(id) || null,
+    isBusy: id => busy.has(id), storeKind: () => store.kind() };
+}
+
+// ---- app.js ----
+
+
+
+// ======================================================================
+// boot
+// ======================================================================
+const Q = new URLSearchParams(location.search);
+const TEST = Q.get('test') === '1';
+const APP = document.getElementById('app');
+const STORE_KEY = 'vivliothiki.state';
+const REFRESH_EVERY = 5 * 60 * 1000;
+
+let memStore = null;
+function loadRaw() {
+  try { const s = localStorage.getItem(STORE_KEY); return s ? JSON.parse(s) : memStore; } catch (e) { return memStore; }
+}
+let state = migrateState(loadRaw());
+function save() {
+  memStore = JSON.parse(JSON.stringify(state));
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* quota or blocked: memory only */ }
+}
+
+// Setup link (#src=...): store the source and remove the token from the address bar at once.
+(function setupFromHash() {
+  const s = parseSetupHash(location.hash);
+  if (!location.hash.startsWith('#src=')) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+  if (!s) return;
+  Object.assign(state.src, s);
+  state.catalog = { at: 0, books: state.catalog.books };
+  save();
+})();
+
+let onLibChange = null;
+const lib = createLibrary({ getState: () => state, save, onChange: () => { if (onLibChange) onLibChange(); } });
+
+let offlineListener = null;
+const offline = createOffline({
+  onChange: () => { if (offlineListener) offlineListener(); },
+  // only on the shelf, never while a book is open (tests opt in with ?autoupdate=1)
+  canAutoUpdate: () => (!TEST || Q.get('autoupdate') === '1') && document.body.dataset.screen === 'shelf',
+});
+
+// ======================================================================
+// helpers (from Wortinsel)
+// ======================================================================
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+const emo = (e, cls = '') => h('span', { class: 'emo ' + cls, 'aria-hidden': 'true' }, e);
+function anim(el, cls, ms = 450) {
+  if (!el) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), ms);
+}
+
+let cleanup = null;
+function mount(name, el, onLeave) {
+  if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } }
+  cleanup = onLeave || null;
+  onLibChange = null;
+  offlineListener = null;
+  APP.replaceChildren(el);
+  document.body.dataset.screen = name;
+  try { offline.autoUpdate(); } catch (e) { /* ignore */ }
+}
+
+// A button that fires only after being held for `ms` (protects against accidental exits).
+function holdBtn(icon, label, ms, onDone, cls = '') {
+  const R = 44, C = 2 * Math.PI * R;
+  const ring = h('span', { class: 'hold-ring', 'aria-hidden': 'true' });
+  ring.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" style="stroke-dasharray:${C};stroke-dashoffset:${C}"/></svg>`;
+  const b = h('button', { class: 'ibtn hold ' + cls, 'aria-label': label, type: 'button', style: `--hold:${ms}ms` }, ring, emo(icon));
+  let t = null;
+  const stop = () => { clearTimeout(t); t = null; b.classList.remove('holding'); };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    stop(); b.classList.add('holding');
+    try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    t = setTimeout(() => { stop(); onDone(); }, ms);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, e => { e.stopPropagation(); stop(); });
+  b.addEventListener('click', e => { e.stopPropagation(); if (!t) anim(b, 'wiggle'); });
+  return b;
+}
+
+// Fill the whole screen - the relaxed way (Wortinsel). Installed as an app, the manifest
+// ("display": "fullscreen") does it and the reader never forces anything: Android may show its
+// bars now and then, and leaving the app stays easy. In a normal browser tab, opening a book asks once.
+function goFullscreen() {
+  if (TEST) return;
+  try {
+    const mm = q => { try { return window.matchMedia(q).matches; } catch (e) { return false; } };
+    if (document.fullscreenElement) return;
+    if (mm('(display-mode: fullscreen)') || mm('(display-mode: standalone)') || mm('(display-mode: minimal-ui)')) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    const p = req.call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* not allowed here: keep reading in the window */ }
+}
+
+const online = () => { try { return navigator.onLine !== false; } catch (e) { return true; } };
+
+// Catalogue refresh: at start and when the shelf is shown, at most every 5 minutes; silent on failure.
+let lastRefreshError = null;
+function maybeRefresh(force = false) {
+  if (!sourceReady(state) || !online()) return Promise.resolve(null);
+  if (!force && Date.now() - state.catalog.at < REFRESH_EVERY) return Promise.resolve(null);
+  return lib.refreshCatalog().then(n => { lastRefreshError = null; return n; }, e => { lastRefreshError = e; return null; });
+}
+
+// ======================================================================
+// shelf (children; icons and pictures only)
+// ======================================================================
+function shelfScreen() {
+  const urls = [];
+  const grid = h('div', { class: 'shelf-grid' });
+  const root = h('main', { class: 'screen shelf' }, grid, holdBtn('⚙️', 'Γονείς', 3000, openGate, 'gear'));
+  let gen = 0;
+
+  async function render() {
+    const g = ++gen;
+    const list = libraryList(state);
+    const cards = [];
+    for (const b of list) {
+      const prog = lib.progress(b.id);
+      const cls = ['bk', b.available ? 'ready' : 'off', prog ? 'busy' : ''].join(' ');
+      const card = h('button', { class: cls, type: 'button', 'aria-label': b.title, dataset: { book: b.id }, onclick: () => tapBook(b.id, card) });
+      const tu = await lib.thumbUrl(b.id);
+      if (g !== gen) { if (tu) URL.revokeObjectURL(tu); return; }
+      if (tu) { urls.push(tu); card.append(h('img', { src: tu, alt: '', draggable: 'false' })); }
+      else card.append(h('span', { class: 'bk-blank' }, emo('📖')));
+      if (!b.available) card.append(h('span', { class: 'bk-cloud' }, emo('☁️')));
+      if (prog) {
+        const share = prog.total ? prog.done / prog.total : 0;
+        card.append(h('span', { class: 'bk-ring', style: `--p:${share}` }));
+      }
+      cards.push(card);
+    }
+    if (!list.length) cards.push(h('div', { class: 'shelf-empty', 'aria-hidden': 'true' }, emo('📚')));
+    grid.replaceChildren(...cards);
+  }
+
+  async function tapBook(id, card) {
+    const b = libraryList(state).find(x => x.id === id);
+    if (!b) return;
+    if (b.available) { openReader(id); return; }
+    if (lib.isBusy(id)) return;
+    if (!online() || !sourceReady(state)) { anim(card, 'wobble'); return; }
+    try { await lib.download(id); } catch (e) { anim(card, 'wobble'); return; }
+    if (document.body.dataset.screen === 'shelf') openReader(id);
+  }
+
+  mount('shelf', root, () => { gen++; urls.forEach(u => URL.revokeObjectURL(u)); });
+  onLibChange = () => { if (document.body.dataset.screen === 'shelf') render(); };
+  render();
+  maybeRefresh();
+}
+
+// ======================================================================
+// reader: one page per screen, tap zones, swipe, page dots, read-aloud when a page has audio
+// ======================================================================
+const audioEl = new Audio();
+audioEl.preload = 'auto';
+function stopSound() {
+  try { audioEl.pause(); } catch (e) { /* ignore */ }
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+  document.body.classList.remove('speaking');
+}
+function greekVoice() {
+  try { return (speechSynthesis.getVoices() || []).find(v => /^el(-|_|$)/i.test(v.lang)) || null; } catch (e) { return null; }
+}
+
+async function openReader(id) {
+  goFullscreen();
+  const book = await lib.openBook(id);
+  if (!book) { shelfScreen(); return; }
+  const n = book.pages.length;
+  let page = startPage(state.pos[id], n);
+
+  const img = h('img', { class: 'page-img', alt: '', draggable: 'false' });
+  const stage = h('div', { class: 'stage' }, img);
+  const dots = h('div', { class: 'dots', 'aria-hidden': 'true' }, book.pages.map(() => h('span', { class: 'dot' })));
+  const speak = h('button', { class: 'ibtn speak', type: 'button', 'aria-label': 'Άκου', onclick: e => { e.stopPropagation(); readAloud(); } }, emo('🔊'));
+  const home = holdBtn('✖️', 'Πίσω στα βιβλία', 1000, () => shelfScreen(), 'home');
+  const end = h('div', { class: 'end', hidden: true },
+    h('button', { class: 'ibtn big again', type: 'button', 'aria-label': 'Ξανά', onclick: e => { e.stopPropagation(); go(0); } }, emo('🔁')),
+    h('button', { class: 'ibtn big toshelf', type: 'button', 'aria-label': 'Βιβλία', onclick: e => { e.stopPropagation(); shelfScreen(); } }, emo('📚')));
+  const root = h('main', { class: 'screen reader' }, stage, dots, end, home, speak);
+
+  // decode the neighbours ahead, so turning a page never flashes
+  const pre = new Map();
+  const preload = i => { if (i < 0 || i >= n || pre.has(i)) return; const im = new Image(); im.src = book.pages[i].img; pre.set(i, im); try { im.decode().catch(() => {}); } catch (e) { /* ignore */ } };
+
+  function hasSound(p) { return !!(p && (p.audio || (state.tts && p.text && greekVoice()))); }
+  function readAloud() {
+    const p = book.pages[page];
+    stopSound();
+    if (!p) return;
+    if (p.audio) {
+      audioEl.src = p.audio;
+      document.body.classList.add('speaking');
+      const pr = audioEl.play();
+      if (pr && pr.catch) pr.catch(() => document.body.classList.remove('speaking'));
+      return;
+    }
+    if (state.tts && p.text && greekVoice()) {
+      try {
+        const u = new SpeechSynthesisUtterance(p.text);
+        u.voice = greekVoice(); u.lang = u.voice.lang; u.rate = 0.9;
+        u.onend = u.onerror = () => document.body.classList.remove('speaking');
+        document.body.classList.add('speaking');
+        speechSynthesis.speak(u);
+      } catch (e) { document.body.classList.remove('speaking'); }
+    }
+  }
+  audioEl.onended = audioEl.onerror = () => document.body.classList.remove('speaking');
+
+  function show(dir) {
+    stopSound();
+    const atEnd = page >= n;
+    end.hidden = !atEnd;
+    root.classList.toggle('at-end', atEnd);
+    document.body.dataset.page = String(page);
+    if (!atEnd) {
+      img.src = book.pages[page].img;
+      if (dir) anim(img, dir === 'next' ? 'in-next' : 'in-prev', 260);
+      preload(page + 1); preload(page - 1); preload(page + 2);
+    }
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === Math.min(page, n - 1)));
+    speak.hidden = atEnd || !hasSound(book.pages[page]);
+    state.pos[id] = atEnd ? 0 : page; // a finished book opens at the cover next time
+    save();
+  }
+  function go(target, dir) {
+    if (target === page) { anim(img, 'bump', 300); return; }
+    page = target; show(dir || null);
+  }
+  const move = dir => go(step(page, dir, n), dir);
+
+  // one pointer = tap or swipe (decided on release)
+  let start = null;
+  root.addEventListener('pointerdown', e => { start = e.isPrimary && !e.target.closest('button') ? { x: e.clientX, y: e.clientY } : null; });
+  root.addEventListener('pointerup', e => {
+    if (!start || !e.isPrimary) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (root.classList.contains('at-end') && !e.target.closest('.stage')) { if (swipeDir(dx, dy, innerWidth) === 'prev') move('prev'); return; }
+    const sw = swipeDir(dx, dy, innerWidth);
+    if (sw) { move(sw); return; }
+    if (Math.abs(dx) < 20 && Math.abs(dy) < 20) move(tapZone(e.clientX, innerWidth));
+  });
+  root.addEventListener('pointercancel', () => { start = null; });
+  const onKey = e => { if (e.key === 'ArrowRight') move('next'); else if (e.key === 'ArrowLeft') move('prev'); };
+  window.addEventListener('keydown', onKey);
+  const onHide = () => { if (document.hidden) stopSound(); };
+  document.addEventListener('visibilitychange', onHide);
+
+  mount('reader', root, () => { stopSound(); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); book.revoke(); delete document.body.dataset.page; delete document.body.dataset.open; });
+  document.body.dataset.open = id;
+  show(null);
+}
+
+// ======================================================================
+// parent gate + parent area (Greek UI; from Wortinsel)
+// ======================================================================
+function openGate() {
+  let a, b, typed = '';
+  const q = h('div', { class: 'gate-q' });
+  const shown = h('div', { class: 'gate-answer' });
+  const box = h('div', { class: 'gate-box' });
+  const newSum = () => { a = 3 + Math.floor(Math.random() * 7); b = 3 + Math.floor(Math.random() * 7); typed = ''; q.textContent = `${a} + ${b} = ?`; shown.textContent = ' '; };
+  const close = () => { overlay.remove(); };
+  const press = k => {
+    if (k === '⌫') typed = typed.slice(0, -1);
+    else if (k === '✓') {
+      if (Number(typed) === a + b) { close(); parentScreen(); return; }
+      anim(box, 'shake'); newSum(); return;
+    } else if (typed.length < 3) typed += k;
+    shown.textContent = typed || ' ';
+  };
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map(k =>
+    h('button', { class: 'key' + (k === '✓' ? ' ok' : ''), type: 'button', dataset: { key: k }, onclick: () => press(k) }, k));
+  box.append(h('div', { class: 'gate-title' }, 'Για τους γονείς'), h('div', { class: 'gate-sub' }, 'Λύσε την πράξη για να συνεχίσεις.'), q, shown, h('div', { class: 'keypad' }, keys),
+    h('button', { class: 'gate-close', type: 'button', onclick: close }, 'Άκυρο'));
+  const overlay = h('div', { class: 'gate' }, box);
+  newSum();
+  APP.append(overlay);
+  if (TEST) window.__vb.gateAnswer = () => a + b;
+}
+
+const ERR_EL = {
+  offline: 'Δεν υπάρχει σύνδεση στο διαδίκτυο.',
+  auth: 'Το GitHub δεν δέχτηκε το token (λάθος, έληξε ή δεν έχει πρόσβαση σε αυτό το repo).',
+  notfound: 'Δεν βρέθηκε το repo ή το index.json (έλεγξε το όνομα και το branch).',
+  broken: 'Το αρχείο δεν είναι σωστό βιβλίο',
+  nosource: 'Δεν έχει οριστεί πηγή βιβλίων.',
+  http: 'Σφάλμα από το GitHub',
+};
+const errText = e => (ERR_EL[e && e.code] || 'Σφάλμα') + (e && (e.code === 'broken' || e.code === 'http' || !e.code) ? ': ' + e.message : '');
+const when = t => { try { return new Date(t).toLocaleString('el-GR', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { return String(new Date(t)); } };
+
+function parentScreen() {
+  const section = (title, ...c) => h('section', { class: 'p-sec' }, h('h2', null, title), c);
+  const confirmArm = {}; // two-tap confirm per book (5 s)
+
+  // ---- books ----
+  const bookList = h('div', { class: 'p-books' });
+  const msg = h('div', { class: 'p-msg', role: 'status' });
+  async function renderBooks() {
+    const rows = [];
+    for (const b of libraryList(state)) {
+      const prog = lib.progress(b.id);
+      const status = prog ? `Κατέβασμα… ${prog.done}/${prog.total || '?'}`
+        : b.available ? (b.update ? 'Στη συσκευή · υπάρχει νεότερη έκδοση' : 'Στη συσκευή ✓') + (b.local ? ' · από αρχείο' : '')
+        : 'Μόνο με σύνδεση';
+      const acts = [];
+      if (!b.available && b.inCatalog && !prog) acts.push(h('button', { class: 'p-btn', type: 'button', dataset: { act: 'get', book: b.id }, onclick: () => fetchBook(b.id) }, 'Κατέβασμα'));
+      if (b.available && b.update && !prog) acts.push(h('button', { class: 'p-btn', type: 'button', dataset: { act: 'get', book: b.id }, onclick: () => fetchBook(b.id) }, 'Ενημέρωση'));
+      if (b.available && !prog) {
+        const armed = confirmArm[b.id] && Date.now() - confirmArm[b.id] < 5000;
+        acts.push(h('button', { class: 'p-btn warn' + (armed ? ' armed' : ''), type: 'button', dataset: { act: 'remove', book: b.id }, onclick: async () => {
+          if (!(confirmArm[b.id] && Date.now() - confirmArm[b.id] < 5000)) { confirmArm[b.id] = Date.now(); renderBooks(); setTimeout(renderBooks, 5100); return; }
+          delete confirmArm[b.id];
+          await lib.remove(b.id);
+          msg.textContent = `Αφαιρέθηκε από τη συσκευή: ${b.title}` + (b.inCatalog ? ' (μένει στη λίστα και ξανακατεβαίνει όταν ανοίξει με σύνδεση).' : '.');
+        } }, armed ? 'Σίγουρα; Πάτα ξανά' : 'Αφαίρεση'));
+      }
+      const tu = await lib.thumbUrl(b.id);
+      rows.push(h('div', { class: 'p-book', dataset: { book: b.id } },
+        tu ? h('img', { class: 'p-thumb', src: tu, alt: '', onload: () => URL.revokeObjectURL(tu) }) : h('span', { class: 'p-thumb' }),
+        h('div', { class: 'p-book-txt' }, h('div', { class: 'p-book-title' }, b.title),
+          h('div', { class: 'p-book-sub' }, `${b.pages} σελίδες · ${sizeLabel(b.bytes)} · ${status}`)),
+        h('div', { class: 'p-acts' }, acts)));
+    }
+    if (!rows.length) rows.push(h('p', { class: 'p-note' }, 'Δεν υπάρχουν ακόμη βιβλία. Όρισε την πηγή παρακάτω ή εισήγαγε ένα αρχείο .vivlio.'));
+    bookList.replaceChildren(...rows);
+  }
+  async function fetchBook(id) {
+    msg.textContent = '';
+    try { await lib.download(id); msg.textContent = 'Το βιβλίο είναι πια στη συσκευή.'; } catch (e) { msg.textContent = errText(e); }
+  }
+  const getAll = h('button', { class: 'p-btn', type: 'button', dataset: { act: 'getall' }, onclick: async () => {
+    msg.textContent = '';
+    for (const b of libraryList(state).filter(x => x.inCatalog && (!x.available || x.update))) {
+      try { await lib.download(b.id); } catch (e) { msg.textContent = errText(e); return; }
+    }
+    msg.textContent = 'Όλα τα βιβλία είναι στη συσκευή.';
+  } }, 'Κατέβασμα όλων');
+
+  // ---- source ----
+  const repoIn = h('input', { class: 'p-input', type: 'text', value: state.src.repo, placeholder: 'χρήστης/repo', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', dataset: { field: 'repo' } });
+  const tokenIn = h('input', { class: 'p-input', type: 'password', value: '', placeholder: state.src.token ? '•••••• (αποθηκευμένο)' : 'github_pat_…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', dataset: { field: 'token' } });
+  const srcMsg = h('div', { class: 'p-msg', role: 'status' });
+  const srcLine = () => sourceReady(state)
+    ? `Πηγή: ${state.src.repo} (${state.src.branch})` + (state.catalog.at ? ` · τελευταίος έλεγχος ${when(state.catalog.at)}` : '')
+    : 'Δεν έχει οριστεί πηγή.';
+  const srcInfo = h('div', { class: 'p-note' }, srcLine());
+  const saveSrc = h('button', { class: 'p-btn', type: 'button', dataset: { act: 'savesrc' }, onclick: async () => {
+    const repo = repoIn.value.trim(), tok = tokenIn.value.trim();
+    if (!isRepo(repo)) { srcMsg.textContent = 'Γράψε το repo ως χρήστης/όνομα.'; return; }
+    if (!tok && !state.src.token) { srcMsg.textContent = 'Λείπει το token.'; return; }
+    state.src.repo = repo; if (tok) state.src.token = tok;
+    save(); tokenIn.value = ''; tokenIn.placeholder = '•••••• (αποθηκευμένο)';
+    srcMsg.textContent = 'Έλεγχος…';
+    const n = await maybeRefresh(true);
+    srcMsg.textContent = n != null ? `Εντάξει: ${n} βιβλία στη λίστα.` : errText(lastRefreshError);
+    srcInfo.textContent = srcLine();
+  } }, 'Αποθήκευση και έλεγχος');
+  const check = h('button', { class: 'p-btn', type: 'button', dataset: { act: 'check' }, onclick: async () => {
+    srcMsg.textContent = 'Έλεγχος…';
+    const n = await maybeRefresh(true);
+    srcMsg.textContent = n != null ? `Εντάξει: ${n} βιβλία στη λίστα.` : errText(lastRefreshError || { code: sourceReady(state) ? 'offline' : 'nosource' });
+    srcInfo.textContent = srcLine();
+  } }, 'Έλεγχος για νέα βιβλία');
+  const forget = h('button', { class: 'p-btn warn', type: 'button', onclick: () => {
+    state.src = freshState().src; save(); repoIn.value = ''; tokenIn.placeholder = 'github_pat_…';
+    srcMsg.textContent = 'Η πηγή και το token σβήστηκαν από τη συσκευή. Τα βιβλία που είναι ήδη εδώ μένουν.'; srcInfo.textContent = srcLine();
+  } }, 'Διαγραφή token');
+
+  // ---- import ----
+  const fileIn = h('input', { type: 'file', accept: '.vivlio,.zip,application/zip', class: 'p-file', dataset: { field: 'file' } });
+  const impMsg = h('div', { class: 'p-msg', role: 'status' });
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files && fileIn.files[0];
+    if (!f) return;
+    impMsg.textContent = 'Εισαγωγή…';
+    try { const b = await lib.importFile(f); impMsg.textContent = `Προστέθηκε: ${b.title} (${b.pages.length} σελίδες).`; } catch (e) { impMsg.textContent = errText(e); }
+    fileIn.value = '';
+  });
+
+  // ---- read aloud (device voice, experimental) ----
+  const ttsBox = h('input', { type: 'checkbox', dataset: { field: 'tts' } });
+  ttsBox.checked = state.tts;
+  const ttsNote = h('div', { class: 'p-note' });
+  const ttsInfo = () => { ttsNote.textContent = greekVoice() ? `Φωνή συσκευής: ${greekVoice().name}. Διαβάζει το κείμενο της σελίδας όταν δεν υπάρχει ηχογράφηση.` : 'Δεν βρέθηκε ελληνική φωνή στη συσκευή (Ρυθμίσεις Android → Μετατροπή κειμένου σε ομιλία → εγκατάσταση Ελληνικών).'; };
+  ttsInfo();
+  try { speechSynthesis.addEventListener('voiceschanged', ttsInfo); } catch (e) { /* ignore */ }
+  ttsBox.addEventListener('change', () => { state.tts = ttsBox.checked; save(); });
+
+  // ---- offline status ----
+  const offLine = h('div', { class: 'p-note', dataset: { field: 'offline' } }, '…');
+  const offBtns = h('div', { class: 'p-acts' });
+  async function renderOffline() {
+    const s = await offline.status();
+    const k = { unsupported: 'Η χρήση χωρίς σύνδεση δεν είναι διαθέσιμη εδώ (άνοιξε τη σελίδα στο Chrome μέσω https).',
+      error: 'Σφάλμα στη χρήση χωρίς σύνδεση: ' + s.error, starting: 'Ξεκινά…', installing: 'Κατεβαίνει η εφαρμογή…',
+      partial: 'Η εφαρμογή δεν έχει κατέβει ολόκληρη ακόμα.', ready: 'Η εφαρμογή λειτουργεί χωρίς σύνδεση ✓' }[s.kind] || s.kind;
+    let est = '';
+    try { const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; if (e) est = ` · χώρος σε χρήση ${sizeLabel(e.usage || 0)}`; } catch (e) { /* ignore */ }
+    let pers = '';
+    try { if (navigator.storage && navigator.storage.persisted) pers = (await navigator.storage.persisted()) ? ' · μόνιμη αποθήκευση ✓' : ''; } catch (e) { /* ignore */ }
+    offLine.textContent = k + est + pers + (s.version ? ` · έκδοση ${s.version}` : '');
+    offBtns.replaceChildren(
+      h('button', { class: 'p-btn', type: 'button', onclick: async () => { offLine.textContent = 'Λήψη…'; const r = await offline.refresh(); if (!r.ok) offLine.textContent = 'Δεν έγινε: ' + r.error; else renderOffline(); } }, 'Νέα λήψη εφαρμογής'),
+      s.update ? h('button', { class: 'p-btn', type: 'button', onclick: () => offline.activateUpdate() }, 'Ενεργοποίηση νέας έκδοσης τώρα') : null);
+  }
+  const timer = setInterval(() => { renderOffline(); }, 2000);
+
+  const root = h('main', { class: 'screen parent' },
+    h('header', { class: 'p-head' }, h('h1', null, 'Βιβλία · για τους γονείς'),
+      h('button', { class: 'p-btn', type: 'button', dataset: { act: 'close' }, onclick: () => shelfScreen() }, 'Πίσω στα βιβλία')),
+    h('div', { class: 'p-body' },
+      section('Βιβλία', bookList, h('div', { class: 'p-acts' }, getAll), msg),
+      section('Πηγή βιβλίων (ιδιωτικό repo στο GitHub)',
+        srcInfo,
+        h('label', { class: 'p-row' }, h('span', null, 'Repo'), repoIn),
+        h('label', { class: 'p-row' }, h('span', null, 'Token (μόνο ανάγνωση)'), tokenIn),
+        h('div', { class: 'p-acts' }, saveSrc, check, forget), srcMsg,
+        h('p', { class: 'p-note' }, 'Το token μένει μόνο σε αυτή τη συσκευή. Χρειάζεται μόνο δικαίωμα ανάγνωσης (Contents: Read) στο repo των βιβλίων.')),
+      section('Εισαγωγή από αρχείο', h('label', { class: 'p-row' }, h('span', null, 'Αρχείο .vivlio'), fileIn), impMsg),
+      section('Ανάγνωση φωναχτά', h('label', { class: 'p-row check' }, ttsBox, h('span', null, 'Φωνή της συσκευής όταν η σελίδα δεν έχει ηχογράφηση (δοκιμαστικό)')), ttsNote),
+      section('Χρήση εκτός σύνδεσης', offLine, offBtns)));
+  mount('parent', root, () => clearInterval(timer));
+  onLibChange = () => { if (document.body.dataset.screen === 'parent') renderBooks(); };
+  offlineListener = renderOffline;
+  renderBooks();
+  renderOffline();
+}
+
+// ======================================================================
+// test hooks (?test=1 only)
+// ======================================================================
+if (TEST) {
+  window.__vb = {
+    state: () => JSON.parse(JSON.stringify(state)),
+    setSource: src => { Object.assign(state.src, src); state.catalog.at = 0; save(); },
+    refresh: () => maybeRefresh(true),
+    offline: () => offline.status(),
+    storeKind: () => lib.storeKind(),
+    reset: () => { state = freshState(); save(); },
+    info: () => ({ screen: document.body.dataset.screen, page: Number(document.body.dataset.page), book: document.body.dataset.open || null }),
+    gateAnswer: null,
+  };
+}
+
+offline.start();
+shelfScreen();
+
+})();</script>
+</body>
+</html>
