@@ -191,6 +191,38 @@ function fileType(name) {
   const ext = String(name).split('.').pop().toLowerCase();
   return IMAGE_TYPES[ext] || AUDIO_TYPES[ext] || 'application/octet-stream';
 }
+// Storyteller narration of a page: [[voice, text], …], voice 'n' = narrator, else child | woman | man | animal (other words: a neutral voice). null if malformed.
+function cleanRead(r) {
+  if (!Array.isArray(r) || r.length > 200) return null;
+  const out = [];
+  for (const x of r) {
+    if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string' || !/^[a-z0-9]{1,40}$/.test(x[0])) return null;
+    const t = x[1].replace(/\s+/g, ' ').trim().slice(0, 1000);
+    if (t) out.push([x[0], t]);
+  }
+  return out;
+}
+
+// How each kind of voice is read by the device voice: the narrator slow and even, children higher, men lower.
+// Books name only the kind of voice (n child woman man animal), never a character.
+const STYLE = { n: { pitch: 1, rate: 0.85, gap: 350 }, child: { pitch: 1.4, rate: 0.95, gap: 200 }, woman: { pitch: 1.15, rate: 0.92, gap: 200 },
+  man: { pitch: 0.8, rate: 0.9, gap: 200 }, animal: { pitch: 0.65, rate: 0.82, gap: 200 } };
+function voiceStyle(k) { return STYLE[k] || { pitch: 1, rate: 0.9, gap: 200 }; }
+// What to say for a page, in order: the narration if the book has it, else the page's plain words.
+function speechQueue(p) {
+  if (!p) return [];
+  const read = Array.isArray(p.read) && p.read.length ? p.read : (p.text ? [['n', p.text]] : []);
+  return read.map(([k, t]) => Object.assign({ t, who: k }, voiceStyle(k)));
+}
+// The Greek device voice to use: the one the parent chose, else one that sounds natural (network/neural), else the first.
+function pickVoice(voices, name) {
+  const el = (voices || []).filter(v => v && /^el(-|_|$)/i.test(v.lang || ''));
+  if (!el.length) return null;
+  if (name) { const m = el.find(v => v.name === name); if (m) return m; }
+  const score = v => (/neural|natural|enhanced|premium|wavenet|network|online/i.test(v.name) ? 2 : 0) + (/compact|low/i.test(v.name) ? -1 : 0);
+  return el.slice().sort((a, b) => score(b) - score(a))[0];
+}
+
 const isImage = n => !!IMAGE_TYPES[String(n).split('.').pop().toLowerCase()];
 const isAudio = n => !!AUDIO_TYPES[String(n).split('.').pop().toLowerCase()];
 
@@ -199,7 +231,7 @@ const isAudio = n => !!AUDIO_TYPES[String(n).split('.').pop().toLowerCase()];
 // ---------------------------------------------------------------------------
 function freshState() {
   return { v: STATE_VERSION, src: { api: DEFAULT_API, repo: '', token: '', branch: 'main' },
-    catalog: { at: 0, books: [] }, have: {}, thumbs: {}, pos: {}, tts: false };
+    catalog: { at: 0, books: [] }, have: {}, thumbs: {}, pos: {}, tts: false, voice: '' };
 }
 
 const str = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -236,6 +268,7 @@ function migrateState(raw) {
   if (raw.thumbs && typeof raw.thumbs === 'object') for (const [id, v] of Object.entries(raw.thumbs)) if (ID_RE.test(id) && VER_RE.test(v)) s.thumbs[id] = v;
   if (raw.pos && typeof raw.pos === 'object') for (const [id, p] of Object.entries(raw.pos)) if (ID_RE.test(id)) s.pos[id] = num(p);
   s.tts = raw.tts === true;
+  s.voice = str(raw.voice, 200);
   return s;
 }
 
@@ -285,7 +318,8 @@ function checkBook(b) {
     if (!isImage(p.img) || !files.has(p.img)) e(`page ${i}: img must be an image listed in files`);
     if (p.audio != null && (!isAudio(p.audio) || !files.has(p.audio))) e(`page ${i}: audio must be an audio file listed in files`);
     if (p.text != null && typeof p.text !== 'string') e(`page ${i}: text must be a string`);
-    pages.push({ img: p.img, audio: p.audio || null, text: typeof p.text === 'string' ? p.text.slice(0, 4000) : '' });
+    if (p.read != null && !cleanRead(p.read)) e(`page ${i}: read must be a list of [voice, text]`);
+    pages.push({ img: p.img, audio: p.audio || null, text: typeof p.text === 'string' ? p.text.slice(0, 4000) : '', read: p.read != null ? cleanRead(p.read) : null });
   }
   if (b.thumb != null && (!isImage(b.thumb) || !files.has(b.thumb))) e('thumb must be an image listed in files');
   const used = new Set(pages.flatMap(p => [p.img, p.audio]).concat(b.thumb ? [b.thumb] : []).filter(Boolean));
@@ -743,7 +777,7 @@ function createLibrary({ getState, save, onChange = () => {}, fetchImpl = (...a)
     const urls = [];
     const url = async name => { if (!name) return null; const b = await store.get(fileKey(id, h.version, name)); if (!b) return null; const u = URL.createObjectURL(b); urls.push(u); return u; };
     const pages = [];
-    for (const p of book.pages) pages.push({ img: await url(p.img), audio: await url(p.audio), text: p.text || '' });
+    for (const p of book.pages) pages.push({ img: await url(p.img), audio: await url(p.audio), text: p.text || '', read: Array.isArray(p.read) ? p.read : null });
     if (pages.some(p => !p.img)) { urls.forEach(u => URL.revokeObjectURL(u)); return null; }
     return { id, title: book.title, pages, revoke: () => urls.forEach(u => URL.revokeObjectURL(u)) };
   }
@@ -949,11 +983,35 @@ const audioEl = new Audio();
 audioEl.preload = 'auto';
 function stopSound() {
   try { audioEl.pause(); } catch (e) { /* ignore */ }
+  sayRun++;
   try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
   document.body.classList.remove('speaking');
 }
+function greekVoices() {
+  try { return (speechSynthesis.getVoices() || []).filter(v => /^el(-|_|$)/i.test(v.lang)); } catch (e) { return []; }
+}
 function greekVoice() {
-  try { return (speechSynthesis.getVoices() || []).find(v => /^el(-|_|$)/i.test(v.lang)) || null; } catch (e) { return null; }
+  try { return pickVoice(speechSynthesis.getVoices(), state.voice); } catch (e) { return null; }
+}
+// Say the parts one after another, each with its own pitch and pace and a short pause between them.
+let sayRun = 0;
+function sayParts(parts, done) {
+  const run = ++sayRun, v = greekVoice();
+  if (!v || !parts.length) { if (done) done(); return; }
+  let i = 0;
+  const next = () => {
+    if (run !== sayRun) return;
+    if (i >= parts.length) { if (done) done(); return; }
+    const p = parts[i++];
+    try {
+      const u = new SpeechSynthesisUtterance(p.t);
+      u.voice = v; u.lang = v.lang; u.pitch = p.pitch; u.rate = p.rate;
+      u.onend = () => setTimeout(next, p.gap || 200);
+      u.onerror = () => { if (run === sayRun && done) done(); };
+      speechSynthesis.speak(u);
+    } catch (e) { if (done) done(); }
+  };
+  next();
 }
 
 async function openReader(id) {
@@ -977,7 +1035,7 @@ async function openReader(id) {
   const pre = new Map();
   const preload = i => { if (i < 0 || i >= n || pre.has(i)) return; const im = new Image(); im.src = book.pages[i].img; pre.set(i, im); try { im.decode().catch(() => {}); } catch (e) { /* ignore */ } };
 
-  function hasSound(p) { return !!(p && (p.audio || (state.tts && p.text && greekVoice()))); }
+  function hasSound(p) { return !!(p && (p.audio || (state.tts && speechQueue(p).length && greekVoice()))); }
   function readAloud() {
     const p = book.pages[page];
     stopSound();
@@ -989,14 +1047,11 @@ async function openReader(id) {
       if (pr && pr.catch) pr.catch(() => document.body.classList.remove('speaking'));
       return;
     }
-    if (state.tts && p.text && greekVoice()) {
-      try {
-        const u = new SpeechSynthesisUtterance(p.text);
-        u.voice = greekVoice(); u.lang = u.voice.lang; u.rate = 0.9;
-        u.onend = u.onerror = () => document.body.classList.remove('speaking');
-        document.body.classList.add('speaking');
-        speechSynthesis.speak(u);
-      } catch (e) { document.body.classList.remove('speaking'); }
+    if (state.tts && greekVoice()) {
+      const parts = speechQueue(p);
+      if (!parts.length) return;
+      document.body.classList.add('speaking');
+      sayParts(parts, () => document.body.classList.remove('speaking'));
     }
   }
   audioEl.onended = audioEl.onerror = () => document.body.classList.remove('speaking');
@@ -1178,7 +1233,20 @@ function parentScreen() {
   const ttsBox = h('input', { type: 'checkbox', dataset: { field: 'tts' } });
   ttsBox.checked = state.tts;
   const ttsNote = h('div', { class: 'p-note' });
-  const ttsInfo = () => { ttsNote.textContent = greekVoice() ? `Φωνή συσκευής: ${greekVoice().name}. Διαβάζει το κείμενο της σελίδας όταν δεν υπάρχει ηχογράφηση.` : 'Δεν βρέθηκε ελληνική φωνή στη συσκευή (Ρυθμίσεις Android → Μετατροπή κειμένου σε ομιλία → εγκατάσταση Ελληνικών).'; };
+  const voiceSel = h('select', { class: 'p-input', dataset: { field: 'voice' } });
+  const tryBtn = h('button', { class: 'p-btn', type: 'button', dataset: { act: 'try-voice' } }, 'Δοκιμή φωνής');
+  const ttsInfo = () => {
+    const list = greekVoices(), cur = greekVoice();
+    voiceSel.replaceChildren(...list.map(v => h('option', { value: v.name }, v.name + (v.localService === false ? ' (online)' : ''))));
+    if (cur) voiceSel.value = cur.name;
+    voiceSel.hidden = tryBtn.hidden = !list.length;
+    ttsNote.textContent = cur ? 'Στα βιβλία με αφήγηση ο αφηγητής διαβάζει αργά και κάθε ήρωας έχει άλλο τόνο. Στα άλλα διαβάζει τα συννεφάκια. Αν υπάρχει ηχογράφηση, παίζει εκείνη.' : 'Δεν βρέθηκε ελληνική φωνή στη συσκευή (Ρυθμίσεις Android → Μετατροπή κειμένου σε ομιλία → εγκατάσταση Ελληνικών).';
+  };
+  voiceSel.addEventListener('change', () => { state.voice = voiceSel.value; save(); });
+  tryBtn.addEventListener('click', () => {
+    stopSound();
+    sayParts(speechQueue({ read: [['n', 'Μια φορά κι έναν καιρό, ένα κορίτσι πήγε στο σουπερμάρκετ.'], ['child', 'Έχω ένα πλάνο!'], ['man', 'Τι πλάνο;'], ['woman', 'Θα δούμε!']] }));
+  });
   ttsInfo();
   try { speechSynthesis.addEventListener('voiceschanged', ttsInfo); } catch (e) { /* ignore */ }
   ttsBox.addEventListener('change', () => { state.tts = ttsBox.checked; save(); });
@@ -1214,7 +1282,7 @@ function parentScreen() {
         h('div', { class: 'p-acts' }, saveSrc, check, forget), srcMsg,
         h('p', { class: 'p-note' }, 'Το token μένει μόνο σε αυτή τη συσκευή. Χρειάζεται μόνο δικαίωμα ανάγνωσης (Contents: Read) στο repo των βιβλίων.')),
       section('Εισαγωγή από αρχείο', h('label', { class: 'p-row' }, h('span', null, 'Αρχείο .vivlio'), fileIn), impMsg),
-      section('Ανάγνωση φωναχτά', h('label', { class: 'p-row check' }, ttsBox, h('span', null, 'Φωνή της συσκευής όταν η σελίδα δεν έχει ηχογράφηση (δοκιμαστικό)')), ttsNote),
+      section('Ανάγνωση φωναχτά', h('label', { class: 'p-row check' }, ttsBox, h('span', null, 'Φωνή της συσκευής όταν η σελίδα δεν έχει ηχογράφηση (δοκιμαστικό)')), h('div', { class: 'p-row' }, voiceSel, tryBtn), ttsNote),
       section('Χρήση εκτός σύνδεσης', offLine, offBtns)));
   mount('parent', root, () => clearInterval(timer));
   onLibChange = () => { if (document.body.dataset.screen === 'parent') renderBooks(); };
